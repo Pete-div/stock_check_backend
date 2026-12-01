@@ -7,11 +7,14 @@ public class Company
 
     public required string Ticker { get; set; }       // e.g. "MTNN" – unique, always stored in UPPERCASE
     public required string Name { get; set; }         // e.g. "MTN Nigeria Communications Plc"
+    public string? ShortName { get; set; }            // e.g. "Wema Bank" – what the app shows on cards
     public string? Sector { get; set; }               // e.g. "ICT" – the ? means it can be null
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
-    // Navigation property: one company has many dividends.
+    // Navigation properties.
     public List<Dividend> Dividends { get; set; } = new();
+    public List<Filing> Filings { get; set; } = new();
+    public List<ReportCard> ReportCards { get; set; } = new();
 }

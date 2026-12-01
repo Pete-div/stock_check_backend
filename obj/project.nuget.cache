@@ -1,10 +1,11 @@
 {
   "version": 2,
-  "dgSpecHash": "BJcc1CbXkCQ=",
+  "dgSpecHash": "ay7n7SSSZdY=",
   "success": true,
   "projectFilePath": "/Users/pete/stockCheck/stockCheck/stockCheck.csproj",
   "expectedPackageFiles": [
     "/Users/pete/.nuget/packages/humanizer.core/2.14.1/humanizer.core.2.14.1.nupkg.sha512",
+    "/Users/pete/.nuget/packages/microsoft.aspnetcore.identity.entityframeworkcore/10.0.12/microsoft.aspnetcore.identity.entityframeworkcore.10.0.12.nupkg.sha512",
     "/Users/pete/.nuget/packages/microsoft.aspnetcore.openapi/10.0.12/microsoft.aspnetcore.openapi.10.0.12.nupkg.sha512",
     "/Users/pete/.nuget/packages/microsoft.build.framework/18.0.2/microsoft.build.framework.18.0.2.nupkg.sha512",
     "/Users/pete/.nuget/packages/microsoft.codeanalysis.analyzers/3.11.0/microsoft.codeanalysis.analyzers.3.11.0.nupkg.sha512",
@@ -26,6 +27,7 @@
     "/Users/pete/.nuget/packages/npgsql/10.0.4/npgsql.10.0.4.nupkg.sha512",
     "/Users/pete/.nuget/packages/npgsql.entityframeworkcore.postgresql/10.0.4/npgsql.entityframeworkcore.postgresql.10.0.4.nupkg.sha512",
     "/Users/pete/.nuget/packages/scalar.aspnetcore/3.3.0/scalar.aspnetcore.3.3.0.nupkg.sha512",
+    "/Users/pete/.nuget/packages/swashbuckle.aspnetcore.swaggerui/11.0.1/swashbuckle.aspnetcore.swaggerui.11.0.1.nupkg.sha512",
     "/Users/pete/.nuget/packages/system.codedom/6.0.0/system.codedom.6.0.0.nupkg.sha512",
     "/Users/pete/.nuget/packages/system.composition/9.0.0/system.composition.9.0.0.nupkg.sha512",
     "/Users/pete/.nuget/packages/system.composition.attributedmodel/9.0.0/system.composition.attributedmodel.9.0.0.nupkg.sha512",

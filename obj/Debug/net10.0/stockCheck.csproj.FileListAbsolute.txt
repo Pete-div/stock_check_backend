@@ -121,3 +121,6 @@
 /Users/pete/stockCheck/stockCheck/bin/Debug/net10.0/tr/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll
 /Users/pete/stockCheck/stockCheck/bin/Debug/net10.0/zh-Hans/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll
 /Users/pete/stockCheck/stockCheck/bin/Debug/net10.0/zh-Hant/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll
+/Users/pete/stockCheck/stockCheck/obj/Debug/net10.0/stockCheck.sourcelink.json
+/Users/pete/stockCheck/stockCheck/bin/Debug/net10.0/Microsoft.AspNetCore.Identity.EntityFrameworkCore.dll
+/Users/pete/stockCheck/stockCheck/bin/Debug/net10.0/Swashbuckle.AspNetCore.SwaggerUI.dll
