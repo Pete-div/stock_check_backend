@@ -15,9 +15,10 @@ public static class DividendEndpoints
     {
         var dividends = app.MapGroup("/api/dividends").WithTags("Dividends");
 
-        // GET /api/dividends?view=open&ticker=ZENITHBANK&watchlistOnly=true
-        dividends.MapGet("/", async (string? view, string? ticker, bool? watchlistOnly,
-            ClaimsPrincipal user, AppQueries q, CancellationToken ct) =>
+        // GET /api/dividends                 → every dividend
+        // GET /api/dividends?year=2026&view=paid&ticker=ZENITHBANK&watchlistOnly=true
+        dividends.MapGet("/", async (string? view, string? ticker, bool? watchlistOnly, int? year,
+            DateOnly? from, DateOnly? to, ClaimsPrincipal user, AppQueries q, CancellationToken ct) =>
         {
             string? userId = null;
             if (watchlistOnly == true)
@@ -25,9 +26,9 @@ public static class DividendEndpoints
                 userId = user.UserId();
                 if (userId is null) return Results.Unauthorized();
             }
-            return Results.Ok(await q.GetDividendCalendarAsync(view, ticker, userId, ct));
+            return Results.Ok(await q.GetDividendCalendarAsync(view, ticker, userId, ct, year, from, to));
         })
-        .WithSummary("Dividend calendar with last day to buy (T+1). view = all | open | to-be-paid | paid.");
+        .WithSummary("All dividends (interim, final, special) with last day to buy (T+1). view = all | open | to-be-paid | paid; optional year, from, to (qualification date), ticker.");
 
         // GET /api/dividends/upcoming?days=60  → every dividend with a qualification date in the next N days
         dividends.MapGet("/upcoming", async (int? days, NgxCalendar cal, AppDbContext db, AppQueries q) =>

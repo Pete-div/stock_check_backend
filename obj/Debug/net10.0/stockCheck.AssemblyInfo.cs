@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("stockCheck")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+767f4904541977b12cbaf214a58806d17e5e9095")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+fab967c87bce1c70594cb07b78d5e6a83bed47a2")]
 [assembly: System.Reflection.AssemblyProductAttribute("stockCheck")]
 [assembly: System.Reflection.AssemblyTitleAttribute("stockCheck")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

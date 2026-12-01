@@ -39,16 +39,24 @@ public class AppQueries(AppDbContext db, NgxCalendar cal)
             window, daysLeft, label, d.Source, d.SourceUrl);
     }
 
-    // view: all | open | to-be-paid | paid. "all" covers the last 90 days of payments plus everything ahead.
+    // view: all | open | to-be-paid | paid. With no dates, returns every dividend in the database.
+    // year / from / to filter on the qualification date.
     public async Task<DividendCalendarResponse> GetDividendCalendarAsync(
-        string? view, string? ticker, string? userId, CancellationToken ct = default)
+        string? view, string? ticker, string? userId, CancellationToken ct = default,
+        int? year = null, DateOnly? from = null, DateOnly? to = null)
     {
         var today = cal.Today;
-        var since = today.AddDays(-90);
 
         var query = db.Dividends.AsNoTracking().Include(d => d.Company)
-            .Where(d => d.Status != DividendStatus.Cancelled)
-            .Where(d => d.QualificationDate >= since || d.PaymentDate >= since);
+            .Where(d => d.Status != DividendStatus.Cancelled);
+
+        if (year is { } y)
+        {
+            var (yStart, yEnd) = (new DateOnly(y, 1, 1), new DateOnly(y, 12, 31));
+            query = query.Where(d => d.QualificationDate >= yStart && d.QualificationDate <= yEnd);
+        }
+        if (from is { } f) query = query.Where(d => d.QualificationDate >= f);
+        if (to is { } t2) query = query.Where(d => d.QualificationDate <= t2);
 
         if (!string.IsNullOrWhiteSpace(ticker))
         {
@@ -66,7 +74,7 @@ public class AppQueries(AppDbContext db, NgxCalendar cal)
             "open" => all.Where(i => i.Window == DividendWindow.Open),
             "to-be-paid" or "tobepaid" => all.Where(i => i.Window == DividendWindow.ToBePaid),
             "paid" => all.Where(i => i.Window == DividendWindow.Paid),
-            _ => all.Where(i => i.Window != DividendWindow.NotScheduled)
+            _ => all
         };
 
         // Open first (soonest deadline first), then to-be-paid (soonest payment), then paid (most recent first).
@@ -168,7 +176,7 @@ public class AppQueries(AppDbContext db, NgxCalendar cal)
     {
         var today = cal.Today;
         var items = await db.WatchlistItems.AsNoTracking()
-            .Include(w => w.Company)
+            .Include(w => w.Company).ThenInclude(c => c.Quote)
             .Where(w => w.UserId == userId)
             .OrderBy(w => w.CreatedAt)
             .ToListAsync(ct);
@@ -192,11 +200,35 @@ public class AppQueries(AppDbContext db, NgxCalendar cal)
             .Where(e => e.CompanyId != null && companyIds.Contains(e.CompanyId.Value) && e.Date >= today)
             .ToListAsync(ct);
 
+        var tickers = items.Select(i => i.Company.Ticker).ToList();
+        var (dayStart, dayEnd) = LagosDayInUtc(today);
+        var newsToday = (await db.NewsItems.AsNoTracking()
+                .Where(n => n.PublishedAt >= dayStart && n.PublishedAt < dayEnd)
+                .Where(n => n.Tickers.Any(t => tickers.Contains(t)))
+                .Select(n => n.Tickers)
+                .ToListAsync(ct))
+            .SelectMany(t => t).ToHashSet();
+        var (filingStart, filingEnd) = (dayStart, dayEnd);
+        var filingsToday = await db.Filings.AsNoTracking()
+            .Where(f => companyIds.Contains(f.CompanyId) && f.FiledAt >= filingStart && f.FiledAt < filingEnd)
+            .Select(f => f.CompanyId).Distinct().ToListAsync(ct);
+
         return items.Select(w =>
         {
             cards.TryGetValue(w.CompanyId, out var card);
+            var price = w.Company.Quote?.Price;
+            decimal? distance = price is { } p && w.BuyPrice is { } b && b > 0 ? Math.Round((p - b) / b * 100, 1) : null;
+            var label = distance switch
+            {
+                null => null,
+                0 => "At your buy price",
+                > 0 => $"{distance:0.#}% above your buy price",
+                _ => $"{-distance:0.#}% below your buy price"
+            };
             return new WatchedCompanyResponse(
                 w.Id, w.Company.Ticker, w.Company.ShortName ?? w.Company.Name, w.Company.Sector,
+                price, w.Company.Quote?.ChangePercent, distance, label,
+                newsToday.Contains(w.Company.Ticker) || filingsToday.Contains(w.CompanyId),
                 card is null ? null : ToResponse(card),
                 NextEvent(w.CompanyId, card, dividends, marketEvents, today),
                 ToPlan(w));
@@ -230,5 +262,93 @@ public class AppQueries(AppDbContext db, NgxCalendar cal)
         if (candidates.Count == 0) return null;
         var next = candidates.OrderBy(c => c.Date).First();
         return new NextEventResponse($"{next.Label} · {next.Date:ddd d MMM}", next.Date);
+    }
+
+    // ---------- Market data ----------
+
+    public const string DelayNote = "Prices delayed 30 min. Source: Kobo Terminal / NGX.";
+
+    public async Task<MarketPulseResponse?> GetMarketPulseAsync(CancellationToken ct = default)
+    {
+        var m = await db.MarketSnapshots.AsNoTracking().OrderByDescending(x => x.TradeDate).FirstOrDefaultAsync(ct);
+        return m is null ? null : new MarketPulseResponse(m.TradeDate, m.Asi, m.AsiChangePercent, m.MarketCap, m.Value,
+            m.Volume, m.Deals, m.Advancers, m.Decliners, m.Unchanged, m.AsOf, DelayNote);
+    }
+
+    // Filter on the StockQuote entity first, then call ProjectQuotes() — EF can't translate filters on the DTO.
+    public IQueryable<StockQuote> Quotes() => db.StockQuotes.AsNoTracking();
+
+    public static IQueryable<StockQuoteResponse> ProjectQuotes(IQueryable<StockQuote> query) =>
+        query.Select(q => new StockQuoteResponse(
+            q.Company.Ticker, q.Company.ShortName ?? q.Company.Name, q.Company.Sector, q.Company.Board,
+            q.Price, q.PreviousClose, q.ChangePercent, q.Open, q.High, q.Low, q.Volume, q.Value, q.Trades,
+            q.MarketCap, q.TradeDate, q.AsOf));
+
+    // Top gainers and losers on the latest trading day, each with a one-line "why" when we know one.
+    public async Task<MoversResponse> GetMoversAsync(int count, CancellationToken ct = default)
+    {
+        var latest = await db.StockQuotes.MaxAsync(q => (DateOnly?)q.TradeDate, ct);
+        if (latest is null) return new MoversResponse(null, [], []);
+
+        var traded = db.StockQuotes.AsNoTracking().Include(q => q.Company)
+            .Where(q => q.TradeDate == latest && q.ChangePercent != null && q.ChangePercent != 0);
+        var gainers = await traded.Where(q => q.ChangePercent > 0)
+            .OrderByDescending(q => q.ChangePercent).ThenByDescending(q => q.Value).Take(count).ToListAsync(ct);
+        var losers = await traded.Where(q => q.ChangePercent < 0)
+            .OrderBy(q => q.ChangePercent).ThenByDescending(q => q.Value).Take(count).ToListAsync(ct);
+
+        var tickers = gainers.Concat(losers).Select(q => q.Company.Ticker).ToList();
+        var reasons = await GetReasonsAsync(tickers, latest.Value, ct);
+
+        MoverResponse Map(StockQuote q) => new(q.Company.Ticker, q.Company.ShortName ?? q.Company.Name, q.Price,
+            q.ChangePercent!.Value, q.Value, reasons.GetValueOrDefault(q.Company.Ticker));
+        return new MoversResponse(latest, gainers.Select(Map).ToList(), losers.Select(Map).ToList());
+    }
+
+    private async Task<Dictionary<string, string>> GetReasonsAsync(List<string> tickers, DateOnly day, CancellationToken ct)
+    {
+        var reasons = new Dictionary<string, string>();
+        var (start, end) = LagosDayInUtc(day);
+
+        // 1. A filing that day (results, dividend…)
+        foreach (var f in await db.Filings.AsNoTracking().Include(f => f.Company)
+                     .Where(f => tickers.Contains(f.Company.Ticker) && f.FiledAt >= start && f.FiledAt < end)
+                     .OrderByDescending(f => f.FiledAt).ToListAsync(ct))
+            reasons.TryAdd(f.Company.Ticker, f.Summary ?? f.Title);
+
+        // 2. A dividend whose last day to buy is near
+        foreach (var d in await db.Dividends.AsNoTracking().Include(d => d.Company)
+                     .Where(d => tickers.Contains(d.Company.Ticker) && d.QualificationDate >= day && d.QualificationDate <= day.AddDays(14))
+                     .ToListAsync(ct))
+            reasons.TryAdd(d.Company.Ticker,
+                $"Dividend {d.Currency} {d.AmountPerShare:0.00##}: last day to buy {cal.LastDayToBuy(d.QualificationDate):ddd d MMM}");
+
+        // 3. In the news that day
+        foreach (var n in await db.NewsItems.AsNoTracking()
+                     .Where(n => n.PublishedAt >= start && n.PublishedAt < end && n.Tickers.Any(t => tickers.Contains(t)))
+                     .OrderByDescending(n => n.PublishedAt).ToListAsync(ct))
+            foreach (var t in n.Tickers.Where(tickers.Contains))
+                reasons.TryAdd(t, $"In the news: {n.Headline}");
+
+        return reasons;
+    }
+
+    public async Task<List<NewsResponse>> GetNewsAsync(IReadOnlyCollection<string>? tickers, int limit, CancellationToken ct = default)
+    {
+        var query = db.NewsItems.AsNoTracking();
+        if (tickers is { Count: > 0 }) query = query.Where(n => n.Tickers.Any(t => tickers.Contains(t)));
+        return await query.OrderByDescending(n => n.PublishedAt).Take(limit)
+            .Select(n => new NewsResponse(n.Id, n.Headline, n.Source, n.Url, n.PublishedAt, n.Tickers))
+            .ToListAsync(ct);
+    }
+
+    public async Task<List<OfferResponse>> GetOffersAsync(bool openOnly, CancellationToken ct = default)
+    {
+        var today = cal.Today;
+        var query = db.Offers.AsNoTracking();
+        if (openOnly) query = query.Where(o => o.EndDate == null || o.EndDate >= today);
+        var rows = await query.OrderBy(o => o.EndDate).ToListAsync(ct);
+        return rows.Select(o => new OfferResponse(o.Id, o.Name, o.Type, o.TypeLabel, o.Status, o.UnitPrice, o.StartDate,
+            o.EndDate, o.EndDate is { } e && e >= today ? e.DayNumber - today.DayNumber : null, o.Issuer, o.SourceUrl)).ToList();
     }
 }

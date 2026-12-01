@@ -14,6 +14,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<ReportCard> ReportCards => Set<ReportCard>();
     public DbSet<MarketEvent> MarketEvents => Set<MarketEvent>();
     public DbSet<WatchlistItem> WatchlistItems => Set<WatchlistItem>();
+    public DbSet<StockQuote> StockQuotes => Set<StockQuote>();
+    public DbSet<MarketSnapshot> MarketSnapshots => Set<MarketSnapshot>();
+    public DbSet<Offer> Offers => Set<Offer>();
+    public DbSet<NewsItem> NewsItems => Set<NewsItem>();
 
     // Fine-tune how the classes map to tables: lengths, indexes, relationships.
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -31,6 +35,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             entity.Property(c => c.Name).HasMaxLength(200);
             entity.Property(c => c.ShortName).HasMaxLength(100);
             entity.Property(c => c.Sector).HasMaxLength(100);
+            entity.Property(c => c.Board).HasMaxLength(50);
 
             // No two companies can have the same ticker.
             entity.HasIndex(c => c.Ticker).IsUnique();
@@ -108,6 +113,52 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
                   .OnDelete(DeleteBehavior.SetNull);
 
             entity.HasIndex(e => e.Date);
+        });
+
+        modelBuilder.Entity<StockQuote>(entity =>
+        {
+            entity.HasKey(q => q.CompanyId);
+            entity.HasOne(q => q.Company)
+                  .WithOne(c => c.Quote)
+                  .HasForeignKey<StockQuote>(q => q.CompanyId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            foreach (var p in new[] { "Price", "PreviousClose", "Open", "High", "Low" })
+                entity.Property(p).HasPrecision(18, 4);
+            entity.Property(q => q.ChangePercent).HasPrecision(9, 4);
+            entity.Property(q => q.Value).HasPrecision(24, 2);
+            entity.Property(q => q.MarketCap).HasPrecision(24, 2);
+        });
+
+        modelBuilder.Entity<MarketSnapshot>(entity =>
+        {
+            entity.HasIndex(m => m.TradeDate).IsUnique();
+            entity.Property(m => m.Asi).HasPrecision(18, 4);
+            entity.Property(m => m.AsiChangePercent).HasPrecision(9, 4);
+            entity.Property(m => m.Value).HasPrecision(24, 2);
+            entity.Property(m => m.MarketCap).HasPrecision(24, 2);
+            entity.Property(m => m.SourceMarketStatus).HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<Offer>(entity =>
+        {
+            entity.HasIndex(o => o.ExternalId).IsUnique();
+            entity.Property(o => o.ExternalId).HasMaxLength(300);
+            entity.Property(o => o.Name).HasMaxLength(300);
+            entity.Property(o => o.Type).HasMaxLength(50);
+            entity.Property(o => o.TypeLabel).HasMaxLength(100);
+            entity.Property(o => o.Status).HasMaxLength(50);
+            entity.Property(o => o.Issuer).HasMaxLength(300);
+            entity.Property(o => o.SourceUrl).HasMaxLength(500);
+            entity.Property(o => o.UnitPrice).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<NewsItem>(entity =>
+        {
+            entity.HasIndex(n => n.Url).IsUnique();
+            entity.HasIndex(n => n.PublishedAt);
+            entity.Property(n => n.Headline).HasMaxLength(500);
+            entity.Property(n => n.Source).HasMaxLength(100);
+            entity.Property(n => n.Url).HasMaxLength(1000);
         });
 
         modelBuilder.Entity<WatchlistItem>(entity =>

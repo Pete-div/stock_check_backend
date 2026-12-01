@@ -71,10 +71,21 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 // App services.
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<MarketState>();
 builder.Services.AddSingleton<NgxCalendar>();
 builder.Services.AddScoped<AppQueries>();
 builder.Services.AddScoped<DividendSyncService>();
+builder.Services.AddScoped<MarketDataService>();
 builder.Services.AddHostedService<DividendSyncWorker>();
+builder.Services.AddHostedService<MarketDataWorker>();
+builder.Services.AddHostedService<NewsWorker>();
+
+// RSS reader for business headlines (headline + link only).
+builder.Services.AddHttpClient<NewsService>(http =>
+{
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("stockCheck/1.0 (+news headlines)");
+    http.Timeout = TimeSpan.FromSeconds(30);
+});
 
 // Kobo Terminal API client. Key comes from config: dotnet user-secrets set "KoboTerminal:ApiKey" "<key>"
 builder.Services.AddHttpClient<KoboTerminalClient>(http =>
@@ -103,12 +114,9 @@ if (app.Environment.IsDevelopment())
         options.EnablePersistAuthorization(); // Keep the bearer token across page reloads
     });
 
-    // Apply migrations and load the sample data from the mock-ups into an empty database.
+    // Apply any pending database migrations. Data comes only from Kobo Terminal (and editors).
     using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await db.Database.MigrateAsync();
-    if (app.Configuration.GetValue("SeedSampleData", true))
-        await DevSeeder.SeedAsync(db, scope.ServiceProvider.GetRequiredService<NgxCalendar>());
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
 
 app.UseHttpsRedirection();
@@ -120,7 +128,8 @@ app.UseAuthorization();
 // POST /api/auth/register, /api/auth/login, /api/auth/refresh, GET /api/auth/manage/info …
 app.MapGroup("/api/auth").WithTags("Auth").MapIdentityApi<AppUser>();
 
-app.MapHomeEndpoints();       // /api/home, /api/market/status
+app.MapHomeEndpoints();       // /api/home
+app.MapMarketEndpoints();     // /api/market, /api/market/movers, /api/stocks, /api/offers, /api/news
 app.MapFilingEndpoints();     // /api/filings
 app.MapDividendEndpoints();   // /api/dividends
 app.MapCalendarEndpoints();   // /api/calendar

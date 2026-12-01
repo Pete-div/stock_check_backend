@@ -1,4 +1,5 @@
 using stockCheck.Models;
+using stockCheck.Services;
 
 namespace stockCheck.Contracts;
 
@@ -179,6 +180,11 @@ public record WatchedCompanyResponse(
     string Ticker,
     string Name,
     string? Sector,
+    decimal? Price,
+    decimal? ChangePercent,
+    decimal? BuyPriceDistancePercent,   // +12 = price is 12% above your buy price
+    string? BuyPriceLabel,              // "12% above your buy price"
+    bool HasNewsToday,
     ReportCardResponse? ReportCard,
     NextEventResponse? NextEvent,
     PlanResponse Plan);
@@ -189,12 +195,89 @@ public record MeResponse(string Id, string? Email, string? DisplayName, bool IsP
 public record UpdateMeRequest(string? DisplayName);
 
 // ---------- Home ("Today" screen) ----------
-public record MarketStatusResponse(bool IsOpen, string Label, DateOnly Date, DateTimeOffset NowLagos, DateTimeOffset? NextOpen);
+public record MarketStatusResponse(
+    MarketPhase Phase,            // PreOpen | Open | Closed
+    bool IsOpen,
+    string Label,                 // "NGX open · closes 4:00 pm WAT"
+    DateOnly Date,
+    DateTimeOffset NowLagos,
+    DateTimeOffset? NextOpen,
+    DateTimeOffset? ClosesAt,
+    string PreOpen,               // "09:30"
+    string Open,                  // "10:00"
+    string Close);                // "16:00"
 
 public record HomeResponse(
     MarketStatusResponse Market,
+    MarketPulseResponse? MarketPulse,
     string NgxMarketUrl,
-    List<FilingResponse> TodaysFilings,
+    List<FilingResponse> TodaysFilings,            // Needs Kobo Starter (disclosures) or editor entry
     List<DividendCalendarItem> Dividends,
     List<WatchedCompanyResponse>? YourCompanies,   // null when not signed in
+    MoversResponse TopMovers,
+    List<NewsResponse> News,                       // Your companies' news when signed in, else latest
     List<CalendarEventResponse> ThisWeek);
+
+// ---------- Market data ----------
+public record MarketPulseResponse(
+    DateOnly TradeDate,
+    decimal Asi,
+    decimal? AsiChangePercent,
+    decimal? MarketCap,
+    decimal? Value,
+    long? Volume,
+    int? Deals,
+    int? Advancers,
+    int? Decliners,
+    int? Unchanged,
+    DateTime AsOf,
+    string DelayNote);
+
+public record StockQuoteResponse(
+    string Ticker,
+    string Name,
+    string? Sector,
+    string? Board,
+    decimal Price,
+    decimal? PreviousClose,
+    decimal? ChangePercent,
+    decimal? Open,
+    decimal? High,
+    decimal? Low,
+    long? Volume,
+    decimal? Value,
+    int? Trades,
+    decimal? MarketCap,
+    DateOnly? TradeDate,
+    DateTime AsOf);
+
+public record MoverResponse(
+    string Ticker,
+    string Name,
+    decimal Price,
+    decimal ChangePercent,
+    decimal? Value,
+    string? Why);                      // One-line reason when known (news, dividend)
+
+public record MoversResponse(DateOnly? TradeDate, List<MoverResponse> Gainers, List<MoverResponse> Losers);
+
+public record OfferResponse(
+    int Id,
+    string Name,
+    string? Type,
+    string? TypeLabel,
+    string? Status,
+    decimal? UnitPrice,
+    DateOnly? StartDate,
+    DateOnly? EndDate,
+    int? DaysRemaining,
+    string? Issuer,
+    string? SourceUrl);
+
+public record NewsResponse(
+    int Id,
+    string Headline,
+    string Source,
+    string Url,
+    DateTime PublishedAt,
+    List<string> Tickers);
